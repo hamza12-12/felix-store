@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>متجر Felix | شحن الألعاب والتطبيقات والعملات الرقمية</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#6d28d9" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -627,6 +629,8 @@
     👁️ أنت تشاهد المعاينة المحلية من لوحة التحكم. <a href="admin.html">العودة للوحة التحكم للنشر</a>
   </div>
 
+  <div id="promoBanner" style="display:none;background:linear-gradient(90deg,#6d28d9,#0284c7,#6d28d9);color:#fff;text-align:center;padding:7px 12px;font-size:0.85rem;font-weight:700;letter-spacing:0.2px;"></div>
+
   <header>
     <div class="nav-container">
       <a href="#" class="brand">
@@ -638,6 +642,12 @@
       </a>
 
       <div class="nav-actions">
+        <button class="cart-btn" id="currencyToggleBtn" onclick="toggleCurrency()" style="padding:0.5rem 0.75rem;font-size:0.82rem;" title="تبديل عرض العملة">
+          💱 $ / ل.س
+        </button>
+        <button class="cart-btn" onclick="openModal('ordersModal')" style="padding:0.5rem 0.75rem;font-size:0.82rem;">
+          📦 طلباتي
+        </button>
         <button class="cart-btn" onclick="openModal('cartModal')">
           <span>🛒 السلة</span>
           <span class="cart-badge" id="cartCount">0</span>
@@ -674,6 +684,16 @@
     <p>جميع الحقوق محفوظة © 2026 <strong id="footerStoreName">متجر Felix</strong> | للطلب السريع المباشر: <span dir="ltr" id="footerPhone">+963 956 065 280</span></p>
     <a href="admin.html" class="admin-link">⚙️ لوحة تحكم الإدارة</a>
   </footer>
+
+  <div class="modal-backdrop" id="ordersModal" onclick="backdropClose(event, 'ordersModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📦 سجل طلباتي السابقة</h3>
+        <button class="close-btn" onclick="closeModal('ordersModal')">✕</button>
+      </div>
+      <div id="ordersHistoryContainer" style="max-height:360px;overflow-y:auto;"></div>
+    </div>
+  </div>
 
   <div class="modal-backdrop" id="cartModal" onclick="backdropClose(event, 'cartModal')">
     <div class="modal">
@@ -868,12 +888,81 @@
       renderProducts();
     }
 
+    let displayCurrency = localStorage.getItem("felix_currency") || "BOTH";
+
+    function toggleCurrency() {
+      displayCurrency = displayCurrency === "BOTH" ? "SYP" : (displayCurrency === "SYP" ? "USD" : "BOTH");
+      localStorage.setItem("felix_currency", displayCurrency);
+      const labelMap = { BOTH: "💱 $ / ل.س", SYP: "💱 ل.س فقط", USD: "💱 $ فقط" };
+      document.getElementById("currencyToggleBtn").textContent = labelMap[displayCurrency];
+      renderProducts();
+    }
+
+    function formatPriceDisplay(usdAmount) {
+      const rate = Number(STORE_DATA.exchangeRate) || 12000;
+      const syp = Math.round(usdAmount * rate).toLocaleString("en-US");
+      if (displayCurrency === "SYP") return `${syp} ل.س`;
+      if (displayCurrency === "USD") return `$${usdAmount.toFixed(2)}`;
+      return `$${usdAmount.toFixed(2)} <small style="color:#94a3b8;font-weight:600;">(${syp} ل.س)</small>`;
+    }
+
+    function saveOrderHistory(summaryText, totalUsd, itemsSnapshot) {
+      try {
+        const list = JSON.parse(localStorage.getItem("felix_past_orders") || "[]");
+        list.unshift({
+          id: "FLX-" + Math.floor(1000 + Math.random() * 9000),
+          date: new Date().toLocaleDateString("ar-SY"),
+          summary: summaryText,
+          total: totalUsd,
+          items: itemsSnapshot || []
+        });
+        localStorage.setItem("felix_past_orders", JSON.stringify(list.slice(0, 15)));
+      } catch {}
+    }
+
+    function renderPastOrders() {
+      const box = document.getElementById("ordersHistoryContainer");
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem("felix_past_orders") || "[]"); } catch {}
+      if (list.length === 0) {
+        box.innerHTML = `<p style="text-align:center;color:#94a3b8;padding:1.5rem 0;">لا توجد طلبات مسجلة في هذا المتصفح بعد.</p>`;
+        return;
+      }
+      box.innerHTML = list.map((ord, i) => `
+        <div style="background:#090e1a;border:1px solid rgba(56,189,248,0.18);border-radius:10px;padding:0.85rem;margin-bottom:0.75rem;">
+          <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#38bdf8;margin-bottom:0.35rem;">
+            <strong>رقم الطلب: #${ord.id}</strong>
+            <span>${ord.date}</span>
+          </div>
+          <p style="font-size:0.88rem;white-space:pre-line;margin-bottom:0.6rem;">${ord.summary}</p>
+          <button class="btn-wa" style="width:100%;padding:0.45rem;font-size:0.82rem;" onclick="reorderPast(${i})">🔄 إعادة نفس الطلب عبر واتساب</button>
+        </div>
+      `).join("");
+    }
+
+    function reorderPast(idx) {
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem("felix_past_orders") || "[]"); } catch {}
+      const ord = list[idx];
+      if (!ord) return;
+      const msg = `مرحباً *${STORE_DATA.storeName || "متجر Felix"}* 👋\nأرغب بإعادة طلبي السابق (#${ord.id}):\n${ord.summary}`;
+      window.open(`https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(msg)}`, "_blank");
+    }
+
     function applyStoreMeta() {
       const name = STORE_DATA.storeName || "متجر Felix";
       const phone = (STORE_DATA.whatsappNumber || "963956065280").replace(/[^0-9]/g, "");
       document.getElementById("storeTitle").textContent = name;
       document.getElementById("footerStoreName").textContent = name;
       document.getElementById("footerPhone").textContent = "+" + phone;
+      const banner = document.getElementById("promoBanner");
+      if (banner && STORE_DATA.announcement) {
+        banner.textContent = STORE_DATA.announcement;
+        banner.style.display = "block";
+      }
+      const labelMap = { BOTH: "💱 $ / ل.س", SYP: "💱 ل.س فقط", USD: "💱 $ فقط" };
+      const cBtn = document.getElementById("currencyToggleBtn");
+      if (cBtn) cBtn.textContent = labelMap[displayCurrency];
     }
 
     function getWhatsAppNumber() {
@@ -895,7 +984,7 @@
       const product = STORE_DATA.products.find(p => p.id === id);
       if (inputEl) inputEl.value = next;
       if (totalEl && product) {
-        totalEl.textContent = `$${(Number(product.price) * next).toFixed(2)}`;
+        totalEl.innerHTML = formatPriceDisplay(Number(product.price) * next);
       }
     }
 
@@ -906,7 +995,7 @@
       const totalEl = document.getElementById(`total-${id}`);
       const product = STORE_DATA.products.find(p => p.id === id);
       if (totalEl && product) {
-        totalEl.textContent = `$${(Number(product.price) * next).toFixed(2)}`;
+        totalEl.innerHTML = formatPriceDisplay(Number(product.price) * next);
       }
     }
 
@@ -932,6 +1021,8 @@
       }
       msg += `\nبانتظار تأكيد الطلب وبيانات الدفع 🙏`;
 
+      saveOrderHistory(`${product.name} × ${qty} ($${total})${acc ? " | المعرّف: " + acc : ""}`, total);
+      saveOrderHistory(cart.map(i => `${i.name} × ${i.qty}`).join(" + ") + ` ($${finalTotal.toFixed(2)})`, finalTotal.toFixed(2));
       const url = `https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(msg)}`;
       window.open(url, "_blank");
     }
@@ -1114,9 +1205,9 @@
             </div>
 
             <div>
-              <div class="price-row">
-                <span class="unit-price">السعر: <strong>$${priceNum.toFixed(2)}</strong></span>
-                <span class="total-price">الإجمالي: <span id="total-${p.id}">$${total}</span></span>
+              <div class="price-row" style="flex-wrap:wrap;gap:4px;">
+                <span class="unit-price">السعر: <strong>${formatPriceDisplay(priceNum)}</strong></span>
+                <span class="total-price">الإجمالي: <span id="total-${p.id}">${formatPriceDisplay(priceNum * qty)}</span></span>
               </div>
 
               <div class="qty-row">
@@ -1136,14 +1227,20 @@
                 oninput="setAccount('${p.id}', this.value)"
               />
 
-              <div class="card-actions">
-                <button class="btn-wa" onclick="orderSingleWhatsApp('${p.id}')">
-                  💬 اطلب عبر واتساب
-                </button>
-                <button class="btn-add-cart" onclick="addToCart('${p.id}')" title="أضف للسلة">
-                  + سلة
-                </button>
-              </div>
+              ${p.outOfStock ? `
+                <div style="text-align:center;padding:0.65rem;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);border-radius:10px;color:#fca5a5;font-weight:700;font-size:0.88rem;">
+                  ⛔ نفدت الكمية مؤقتاً
+                </div>
+              ` : `
+                <div class="card-actions">
+                  <button class="btn-wa" onclick="orderSingleWhatsApp('${p.id}')">
+                    💬 اطلب عبر واتساب
+                  </button>
+                  <button class="btn-add-cart" onclick="addToCart('${p.id}')" title="أضف للسلة">
+                    + سلة
+                  </button>
+                </div>
+              `}
             </div>
           </article>
         `;
@@ -1152,6 +1249,7 @@
 
     function openModal(id) {
       if (id === "cartModal") renderCart();
+      if (id === "ordersModal") renderPastOrders();
       document.getElementById(id).classList.add("open");
     }
 
@@ -1171,6 +1269,9 @@
     }
 
     initStore();
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
   </script>
 
 <!-- مساعد متجر Felix الذكي -->

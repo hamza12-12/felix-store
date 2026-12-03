@@ -684,6 +684,11 @@
           <label>طرق الدفع المعتمدة (يستخدمها المساعد الذكي للرد على الزبائن)</label>
           <input type="text" id="cfgPaymentMethods" placeholder="مثال: شام كاش: 099xxxxxxx | سيريتل كاش: 093xxxxxxx | USDT TRC20" />
         </div>
+
+        <div class="form-group full">
+          <label>نص شريط العروض المتحرك في أعلى المتجر (اتركه فارغاً لإخفائه)</label>
+          <input type="text" id="cfgAnnouncement" placeholder="مثال: ⚡ شحن فوري خلال دقائق • استخدم كود FELIX10 لخصم 10% على طلبك!" />
+        </div>
       </div>
 
       <div style="margin-top:1rem; display:flex; gap:0.65rem; flex-wrap:wrap;">
@@ -903,6 +908,7 @@
       document.getElementById("cfgTgToken").value = storeData.tgToken || "";
       document.getElementById("cfgTgChatId").value = storeData.tgChatId || "";
       document.getElementById("cfgPaymentMethods").value = storeData.paymentMethods || "";
+      document.getElementById("cfgAnnouncement").value = storeData.announcement || "";
     }
 
     function saveSettings() {
@@ -926,6 +932,7 @@
       storeData.tgToken = document.getElementById("cfgTgToken").value.trim();
       storeData.tgChatId = document.getElementById("cfgTgChatId").value.trim();
       storeData.paymentMethods = document.getElementById("cfgPaymentMethods").value.trim();
+      storeData.announcement = document.getElementById("cfgAnnouncement").value.trim();
       saveLocalDraft();
 
       localStorage.setItem("felix_admin_pin", pin);
@@ -1042,6 +1049,15 @@
       }
     }
 
+    function toggleStock(id) {
+      const p = storeData.products.find(item => item.id === id);
+      if (!p) return;
+      p.outOfStock = !p.outOfStock;
+      saveLocalDraft();
+      renderAdminProducts();
+      showToast(p.outOfStock ? "تم تعيين المنتج كـ (نفدت الكمية)" : "تم تفعيل توفر المنتج");
+    }
+
     function moveProduct(index, direction) {
       const target = index + direction;
       if (target < 0 || target >= storeData.products.length) return;
@@ -1109,6 +1125,7 @@
 
               <button class="icon-action" onclick="moveProduct(${realIndex}, -1)" title="تحريك للأعلى">⬆️</button>
               <button class="icon-action" onclick="moveProduct(${realIndex}, 1)" title="تحريك للأسفل">⬇️</button>
+              <button class="btn ${p.outOfStock ? 'btn-danger' : 'btn-outline'}" style="padding:0.4rem 0.65rem; font-size:0.78rem;" onclick="toggleStock('${p.id}')">${p.outOfStock ? '❌ نفدت الكمية' : '✅ متوفر'}</button>
               <button class="btn btn-purple" style="padding:0.4rem 0.7rem; font-size:0.8rem;" onclick="editProduct('${p.id}')">✏️ تعديل</button>
               <button class="btn btn-danger" style="padding:0.4rem 0.7rem; font-size:0.8rem;" onclick="deleteProduct('${p.id}')">🗑️</button>
             </div>
