@@ -1106,8 +1106,21 @@
         msg += `\n🎟️ *كود الخصم (${appliedPromoCode}):* -${appliedDiscount}% (-$${discAmount.toFixed(2)})`;
       }
 
-      msg += `\n💰 *الإجمالي النهائي:* $${finalTotal.toFixed(2)}\n`;
-      msg += `بانتظار تأكيد الطلب 🙏`;
+      const txInput = document.getElementById("shamcashTxInput");
+      const txId = txInput ? txInput.value.trim() : "";
+      if (!txId) {
+        showToast("⚠️ يرجى إدخال رقم عملية تحويل شام كاش أولاً!");
+        if (txInput) txInput.focus();
+        return;
+      }
+
+      const rate = Number(STORE_DATA.exchangeRate) || 12000;
+      const totalSyp = Math.round(finalTotal * rate).toLocaleString("en-US");
+
+      msg += `\n💰 *الإجمالي النهائي:* $${finalTotal.toFixed(2)} (${totalSyp} ل.س)`;
+      msg += `\n💳 *طريقة الدفع:* شام كاش`;
+      msg += `\n🧾 *رقم عملية التحويل:* ${txId}\n`;
+      msg += `بانتظار تأكيد الدفع والشحن 🙏`;
 
       if (STORE_DATA.tgToken && STORE_DATA.tgChatId) {
         fetch(WORKER_URL, {
@@ -1117,7 +1130,8 @@
             action: "notify_telegram",
             tgToken: STORE_DATA.tgToken,
             tgChatId: STORE_DATA.tgChatId,
-            text: `🛒 <b>طلب جديد من سلة المتجر!</b>\n${msg.replace(/\*/g, "")}`
+            txId: txId,
+            text: `🛒 <b>طلب جديد مدفوع عبر شام كاش!</b>\n🧾 <b>رقم العملية:</b> <code>${txId}</code>\n💵 <b>المبلغ:</b> $${finalTotal.toFixed(2)} (${totalSyp} ل.س)\n\n${msg.replace(/\*/g, "")}`
           })
         }).catch(() => {});
       }
@@ -1154,6 +1168,10 @@
 
       const discAmt = appliedDiscount > 0 ? grandTotal * (appliedDiscount / 100) : 0;
       const finalAmt = grandTotal - discAmt;
+      const rate = Number(STORE_DATA.exchangeRate) || 12000;
+      const finalSyp = Math.round(finalAmt * rate).toLocaleString("en-US");
+      const scAddress = "c7d94b2cfa0a48ad0ede6b5c10f66199";
+
       footer.innerHTML = `
         <div style="display:flex; gap:0.5rem; margin-bottom:0.85rem;">
           <input id="promoInput" type="text" value="${appliedPromoCode}" placeholder="لديك كود خصم؟ أدخله هنا" style="flex:1; padding:0.55rem 0.75rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:0.85rem;" />
@@ -1162,10 +1180,32 @@
         ${appliedDiscount > 0 ? `<div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#38bdf8; margin-bottom:0.4rem;"><span>خصم (${appliedPromoCode} - ${appliedDiscount}%):</span><span>-$${discAmt.toFixed(2)}</span></div>` : ""}
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.9rem;">
           <span style="color:#94a3b8; font-weight:700;">الإجمالي النهائي:</span>
-          <strong style="color:#25d366; font-size:1.2rem;">$${finalAmt.toFixed(2)}</strong>
+          <div style="text-align:left;">
+            <strong style="color:#25d366; font-size:1.15rem; display:block;">$${finalAmt.toFixed(2)}</strong>
+            <span style="color:#38bdf8; font-size:0.82rem; font-weight:700;">${finalSyp} ل.س</span>
+          </div>
         </div>
+
+        <div style="background:#090e1a; border:1px solid rgba(16,185,129,0.35); border-radius:12px; padding:0.85rem; margin-bottom:0.9rem;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.6rem; margin-bottom:0.6rem;">
+            <div>
+              <div style="color:#10b981; font-weight:800; font-size:0.9rem;">💳 الدفع عبر شام كاش (ShamCash)</div>
+              <div style="color:#94a3b8; font-size:0.78rem;">المستلم: <strong style="color:#fff;">hamzaabdalrhmanaboyazn</strong></div>
+            </div>
+            <img src="https://api.qrserver.com/v1/create-qr-code/?size=85x85&data=${scAddress}" alt="ShamCash QR" style="width:56px; height:56px; border-radius:6px; background:#fff; padding:3px;" />
+          </div>
+
+          <div style="display:flex; align-items:center; gap:0.4rem; background:#0f172a; padding:0.45rem 0.6rem; border-radius:8px; border:1px solid #1e293b; margin-bottom:0.65rem;">
+            <code style="flex:1; font-size:0.72rem; color:#e2e8f0; overflow:hidden; text-overflow:ellipsis; direction:ltr;">${scAddress}</code>
+            <button type="button" onclick="navigator.clipboard.writeText('${scAddress}'); showToast('✅ تم نسخ عنوان محفظة شام كاش!')" style="background:#10b981; color:#052e16; border:none; border-radius:6px; padding:0.3rem 0.6rem; font-weight:800; font-size:0.75rem; cursor:pointer; white-space:nowrap;">📋 نسخ</button>
+          </div>
+
+          <label style="display:block; font-size:0.8rem; color:#cbd5e1; margin-bottom:0.35rem; font-weight:700;">🧾 أدخل رقم عملية التحويل بعد الدفع:</label>
+          <input id="shamcashTxInput" type="text" placeholder="مثال: 84920174 أو رقم الإشعار" style="width:100%; padding:0.6rem 0.75rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:0.85rem;" />
+        </div>
+
         <button class="btn-wa" style="width:100%;" onclick="checkoutCartWhatsApp()">
-          💬 إرسال كامل الطلب إلى واتساب
+          💬 تأكيد الدفع وإرسال الطلب عبر واتساب
         </button>
       `;
     }
