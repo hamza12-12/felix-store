@@ -1081,7 +1081,7 @@
       renderCart();
     }
 
-    function checkoutCartWhatsApp() {
+    async function checkoutCartWhatsApp() {
       if (cart.length === 0) return;
 
       let msg = `مرحباً *${STORE_DATA.storeName || "متجر Felix"}* 👋\n`;
@@ -1122,19 +1122,26 @@
       msg += `\n🧾 *رقم عملية التحويل:* ${txId}\n`;
       msg += `بانتظار تأكيد الدفع والشحن 🙏`;
 
-      if (STORE_DATA.tgToken && STORE_DATA.tgChatId) {
-        fetch(WORKER_URL, {
+      try {
+        const vRes = await fetch(WORKER_URL, {
           method: "POST",
+          keepalive: true,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            action: "notify_telegram",
-            tgToken: STORE_DATA.tgToken,
-            tgChatId: STORE_DATA.tgChatId,
+            action: "verify_payment",
             txId: txId,
-            text: `🛒 <b>طلب جديد مدفوع عبر شام كاش!</b>\n🧾 <b>رقم العملية:</b> <code>${txId}</code>\n💵 <b>المبلغ:</b> $${finalTotal.toFixed(2)} (${totalSyp} ل.س)\n\n${msg.replace(/\*/g, "")}`
+            orderDetails: `💵 <b>المبلغ:</b> $${finalTotal.toFixed(2)} (${totalSyp} ل.س)\n${msg.replace(/\*/g, "")}`
           })
-        }).catch(() => {});
-      }
+        });
+        const vData = await vRes.json();
+        if (vData.ok === false) {
+          showToast(vData.error || "⚠️ رقم العملية غير صالح أو مستخدم مسبقاً!");
+          return;
+        }
+        if (vData.verified) {
+          showToast("🟢 تم التحقق الآلي من الدفع بنجاح!");
+        }
+      } catch (e) {}
 
       const url = `https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(msg)}`;
       window.open(url, "_blank");
