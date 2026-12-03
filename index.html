@@ -971,6 +971,25 @@
       document.getElementById("cartCount").textContent = totalItems;
     }
 
+    let appliedDiscount = 0;
+    let appliedPromoCode = "";
+
+    function applyPromoCode() {
+      const codeInput = document.getElementById("promoInput").value.trim().toUpperCase();
+      const validCode = (STORE_DATA.promoCode || "").trim().toUpperCase();
+      const validPercent = Number(STORE_DATA.promoPercent) || 0;
+      if (validCode && validPercent > 0 && codeInput === validCode) {
+        appliedDiscount = validPercent;
+        appliedPromoCode = validCode;
+        showToast(`🎉 تم تفعيل خصم ${validPercent}% بنجاح!`);
+      } else {
+        appliedDiscount = 0;
+        appliedPromoCode = "";
+        showToast("❌ كود الخصم غير صحيح أو منتهي.");
+      }
+      renderCart();
+    }
+
     function checkoutCartWhatsApp() {
       if (cart.length === 0) return;
 
@@ -989,8 +1008,28 @@
         }
       });
 
-      msg += `\n💰 *الإجمالي الكلي:* $${grandTotal.toFixed(2)}\n`;
+      let finalTotal = grandTotal;
+      if (appliedDiscount > 0) {
+        const discAmount = grandTotal * (appliedDiscount / 100);
+        finalTotal = grandTotal - discAmount;
+        msg += `\n🎟️ *كود الخصم (${appliedPromoCode}):* -${appliedDiscount}% (-$${discAmount.toFixed(2)})`;
+      }
+
+      msg += `\n💰 *الإجمالي النهائي:* $${finalTotal.toFixed(2)}\n`;
       msg += `بانتظار تأكيد الطلب 🙏`;
+
+      if (STORE_DATA.tgToken && STORE_DATA.tgChatId) {
+        fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "notify_telegram",
+            tgToken: STORE_DATA.tgToken,
+            tgChatId: STORE_DATA.tgChatId,
+            text: `🛒 <b>طلب جديد من سلة المتجر!</b>\n${msg.replace(/\*/g, "")}`
+          })
+        }).catch(() => {});
+      }
 
       const url = `https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(msg)}`;
       window.open(url, "_blank");
@@ -1022,10 +1061,17 @@
         `;
       }).join("");
 
+      const discAmt = appliedDiscount > 0 ? grandTotal * (appliedDiscount / 100) : 0;
+      const finalAmt = grandTotal - discAmt;
       footer.innerHTML = `
+        <div style="display:flex; gap:0.5rem; margin-bottom:0.85rem;">
+          <input id="promoInput" type="text" value="${appliedPromoCode}" placeholder="لديك كود خصم؟ أدخله هنا" style="flex:1; padding:0.55rem 0.75rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:0.85rem;" />
+          <button onclick="applyPromoCode()" style="background:#6d28d9; color:#fff; border:none; border-radius:8px; padding:0 0.9rem; font-weight:bold; cursor:pointer; font-size:0.85rem;">تطبيق</button>
+        </div>
+        ${appliedDiscount > 0 ? `<div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#38bdf8; margin-bottom:0.4rem;"><span>خصم (${appliedPromoCode} - ${appliedDiscount}%):</span><span>-$${discAmt.toFixed(2)}</span></div>` : ""}
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.9rem;">
           <span style="color:#94a3b8; font-weight:700;">الإجمالي النهائي:</span>
-          <strong style="color:#25d366; font-size:1.2rem;">$${grandTotal.toFixed(2)}</strong>
+          <strong style="color:#25d366; font-size:1.2rem;">$${finalAmt.toFixed(2)}</strong>
         </div>
         <button class="btn-wa" style="width:100%;" onclick="checkoutCartWhatsApp()">
           💬 إرسال كامل الطلب إلى واتساب
@@ -1135,15 +1181,16 @@
 <div id="ai-chat-box" style="display:none;position:fixed;bottom:75px;left:20px;width:335px;max-width:92vw;background:#1e1e2e;color:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:9999;font-family:sans-serif;overflow:hidden;border:1px solid #383854;direction:rtl;">
   <div style="background:linear-gradient(135deg,#6d28d9,#4f46e5);padding:12px 14px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;">
     <span>⚡ مساعد متجر Felix الذكي</span>
-    <span onclick="toggleChat()" style="cursor:pointer;padding:0 6px;font-size:16px;">✖</span>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span onclick="clearChatHistory()" title="مسح المحادثة" style="cursor:pointer;font-size:15px;">🗑️</span>
+      <span onclick="toggleChat()" style="cursor:pointer;padding:0 4px;font-size:16px;">✖</span>
+    </div>
   </div>
-  <div id="ai-messages" style="height:260px;overflow-y:auto;padding:12px;font-size:13.5px;line-height:1.55;">
-    <div style="background:#2d2d44;padding:9px 12px;border-radius:10px;margin-bottom:8px;">أهلاً بك في متجر Felix! اسألني عن أي باقة أو سعر بالدولار أو الليرة السورية، ويمكنني إضافتها لسلتك مباشرة.</div>
-  </div>
+  <div id="ai-messages" style="height:260px;overflow-y:auto;padding:12px;font-size:13.5px;line-height:1.55;"></div>
   <div id="ai-quick-replies" style="display:flex;gap:6px;padding:6px 10px;overflow-x:auto;background:#181826;border-top:1px solid #2d2d44;white-space:nowrap;">
     <button onclick="quickAsk('شو أرخص باقة شدات ببجي؟')" style="background:#2d2d44;color:#e2e8f0;border:1px solid #4c1d95;border-radius:20px;padding:4px 10px;font-size:11.5px;cursor:pointer;">🎯 أرخص شدات؟</button>
     <button onclick="quickAsk('شو طرق الدفع المتوفرة؟')" style="background:#2d2d44;color:#e2e8f0;border:1px solid #4c1d95;border-radius:20px;padding:4px 10px;font-size:11.5px;cursor:pointer;">💳 طرق الدفع</button>
-    <button onclick="quickAsk('كم سعر تعبئة شام كاش بالليرة؟')" style="background:#2d2d44;color:#e2e8f0;border:1px solid #4c1d95;border-radius:20px;padding:4px 10px;font-size:11.5px;cursor:pointer;">💎 شام كاش</button>
+    <button onclick="quickAsk('في كود خصم حالياً؟')" style="background:#2d2d44;color:#e2e8f0;border:1px solid #4c1d95;border-radius:20px;padding:4px 10px;font-size:11.5px;cursor:pointer;">🎟️ كود خصم</button>
   </div>
   <div style="display:flex;border-top:1px solid #333;">
     <input id="ai-input" type="text" placeholder="اكتب سؤالك هنا..." onkeypress="if(event.key==='Enter') sendMsg()" style="flex:1;padding:10px 12px;border:none;background:#151521;color:#fff;outline:none;font-size:13.5px;">
@@ -1156,10 +1203,81 @@ const WORKER_URL = "https://felix-boot.bdalrhmnhmzt13.workers.dev";
 let storeData = { whatsappNumber: "963995606528", products: [] };
 let chatHistory = [];
 
-fetch("./products.json")
+try {
+  chatHistory = JSON.parse(localStorage.getItem("felix_chat_history") || "[]");
+} catch { chatHistory = []; }
+
+fetch("./products.json?v=" + Date.now())
   .then(r => r.json())
   .then(data => { storeData = data; })
   .catch(() => {});
+
+function saveChatHistory() {
+  localStorage.setItem("felix_chat_history", JSON.stringify(chatHistory.slice(-20)));
+}
+
+function clearChatHistory() {
+  chatHistory = [];
+  localStorage.removeItem("felix_chat_history");
+  renderSavedMessages();
+}
+
+function renderBotBubble(rawReply, msgBox) {
+  const cartMatch = rawReply.match(/\[ADD_CART:([^:\]]+):(\d+)\]/);
+  const waMatch = rawReply.match(/\[WA_ORDER:([^:\]]+):(\d+):([^\]]+)\]/);
+  const cleanText = rawReply.replace(/\[ADD_CART:[^\]]+\]/g, "").replace(/\[WA_ORDER:[^\]]+\]/g, "").trim();
+
+  const botDiv = document.createElement("div");
+  botDiv.style.cssText = "background:#2d2d44;padding:9px 12px;border-radius:10px;margin-bottom:8px;white-space:pre-line;";
+  botDiv.textContent = cleanText;
+
+  if (cartMatch) {
+    const prodId = cartMatch[1].trim();
+    const qty = cartMatch[2].trim();
+    const prod = (storeData.products || []).find(p => p.id === prodId);
+    if (prod) {
+      const cartBtn = document.createElement("button");
+      cartBtn.textContent = `🛒 أضف (${prod.name} × ${qty}) للسلة`;
+      cartBtn.style.cssText = "display:block;width:100%;margin-top:8px;padding:8px;background:#0ea5e9;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:12.5px;";
+      cartBtn.onclick = () => botAddToCart(prodId, qty);
+      botDiv.appendChild(cartBtn);
+    }
+  }
+
+  if (waMatch) {
+    const pName = waMatch[1].trim();
+    const qty = waMatch[2].trim();
+    const accId = waMatch[3].trim();
+    const waNum = storeData.whatsappNumber || "963995606528";
+    const waText = encodeURIComponent(`مرحباً متجر Felix، أرغب بطلب:\n• المنتج: ${pName}\n• الكمية: ${qty}\n• المعرّف: ${accId}`);
+    const waLink = document.createElement("a");
+    waLink.href = `https://wa.me/${waNum}?text=${waText}`;
+    waLink.target = "_blank";
+    waLink.textContent = "💬 إرسال الطلب الآن عبر واتساب";
+    waLink.style.cssText = "display:block;text-align:center;margin-top:8px;padding:8px;background:#22c55e;color:#052e16;border-radius:8px;font-weight:bold;text-decoration:none;font-size:12.5px;";
+    botDiv.appendChild(waLink);
+  }
+
+  msgBox.appendChild(botDiv);
+}
+
+function renderSavedMessages() {
+  const msgBox = document.getElementById("ai-messages");
+  msgBox.innerHTML = `<div style="background:#2d2d44;padding:9px 12px;border-radius:10px;margin-bottom:8px;">أهلاً بك في متجر Felix! اسألني عن أي باقة أو سعر بالدولار أو الليرة السورية، ويمكنني إضافتها لسلتك مباشرة.</div>`;
+  chatHistory.forEach(item => {
+    if (item.role === "user") {
+      const userDiv = document.createElement("div");
+      userDiv.style.cssText = "background:#6d28d9;padding:8px 12px;border-radius:10px;margin-bottom:8px;text-align:right;";
+      userDiv.textContent = item.content;
+      msgBox.appendChild(userDiv);
+    } else if (item.role === "assistant") {
+      renderBotBubble(item.content, msgBox);
+    }
+  });
+  msgBox.scrollTop = msgBox.scrollHeight;
+}
+
+renderSavedMessages();
 
 function toggleChat() {
   const box = document.getElementById("ai-chat-box");
@@ -1193,6 +1311,7 @@ async function sendMsg() {
   msgBox.appendChild(userDiv);
 
   chatHistory.push({ role: "user", content: text });
+  saveChatHistory();
   input.value = "";
   msgBox.scrollTop = msgBox.scrollHeight;
 
@@ -1212,46 +1331,9 @@ async function sendMsg() {
 
     let rawReply = data.reply || "";
     chatHistory.push({ role: "assistant", content: rawReply });
+    saveChatHistory();
 
-    const cartMatch = rawReply.match(/\[ADD_CART:([^:\]]+):(\d+)\]/);
-    const waMatch = rawReply.match(/\[WA_ORDER:([^:\]]+):(\d+):([^\]]+)\]/);
-    const cleanText = rawReply.replace(/\[ADD_CART:[^\]]+\]/g, "").replace(/\[WA_ORDER:[^\]]+\]/g, "").trim();
-
-    const botDiv = document.createElement("div");
-    botDiv.style.cssText = "background:#2d2d44;padding:9px 12px;border-radius:10px;margin-bottom:8px;white-space:pre-line;";
-    botDiv.textContent = cleanText;
-
-    if (cartMatch) {
-      const prodId = cartMatch[1].trim();
-      const qty = cartMatch[2].trim();
-      const prod = (storeData.products || []).find(p => p.id === prodId);
-      if (prod) {
-        const cartBtn = document.createElement("button");
-        cartBtn.textContent = `🛒 أضف (${prod.name} × ${qty}) للسلة`;
-        cartBtn.style.cssText = "display:block;width:100%;margin-top:8px;padding:8px;background:#0ea5e9;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:12.5px;";
-        cartBtn.onclick = () => botAddToCart(prodId, qty);
-        botDiv.appendChild(cartBtn);
-      }
-    }
-
-    if (waMatch) {
-      const pName = waMatch[1].trim();
-      const qty = waMatch[2].trim();
-      const accId = waMatch[3].trim();
-      const waNum = storeData.whatsappNumber || "963995606528";
-      const waText = encodeURIComponent(`مرحباً متجر Felix، أرغب بطلب:
-• المنتج: ${pName}
-• الكمية: ${qty}
-• المعرّف: ${accId}`);
-      const waLink = document.createElement("a");
-      waLink.href = `https://wa.me/${waNum}?text=${waText}`;
-      waLink.target = "_blank";
-      waLink.textContent = "💬 إرسال الطلب الآن عبر واتساب";
-      waLink.style.cssText = "display:block;text-align:center;margin-top:8px;padding:8px;background:#22c55e;color:#052e16;border-radius:8px;font-weight:bold;text-decoration:none;font-size:12.5px;";
-      botDiv.appendChild(waLink);
-    }
-
-    msgBox.appendChild(botDiv);
+    renderBotBubble(rawReply, msgBox);
   } catch {
     loadingDiv.textContent = "تعذر الاتصال بالمساعد حالياً.";
   }

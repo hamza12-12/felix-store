@@ -654,6 +654,36 @@
           <label>رمز GitHub Token (للنشر التلقائي من المتصفح)</label>
           <input type="password" id="ghToken" dir="ltr" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
         </div>
+
+        <div class="form-group">
+          <label>سعر صرف الدولار (بالليرة السورية)</label>
+          <input type="number" id="cfgExchangeRate" dir="ltr" placeholder="12000" />
+        </div>
+
+        <div class="form-group">
+          <label>كود الخصم الترويجي (اختياري)</label>
+          <input type="text" id="cfgPromoCode" dir="ltr" placeholder="مثال: FELIX10" />
+        </div>
+
+        <div class="form-group">
+          <label>نسبة الخصم % (مثال: 10)</label>
+          <input type="number" id="cfgPromoPercent" dir="ltr" min="0" max="90" placeholder="0" />
+        </div>
+
+        <div class="form-group">
+          <label>توكن بوت تيليجرام للإشعارات (Bot Token)</label>
+          <input type="password" id="cfgTgToken" dir="ltr" placeholder="123456789:ABCdef..." />
+        </div>
+
+        <div class="form-group">
+          <label>معرّف حسابك في تيليجرام (Chat ID)</label>
+          <input type="text" id="cfgTgChatId" dir="ltr" placeholder="مثال: 987654321" />
+        </div>
+
+        <div class="form-group full">
+          <label>طرق الدفع المعتمدة (يستخدمها المساعد الذكي للرد على الزبائن)</label>
+          <input type="text" id="cfgPaymentMethods" placeholder="مثال: شام كاش: 099xxxxxxx | سيريتل كاش: 093xxxxxxx | USDT TRC20" />
+        </div>
       </div>
 
       <div style="margin-top:1rem; display:flex; gap:0.65rem; flex-wrap:wrap;">
@@ -867,6 +897,12 @@
       document.getElementById("ghOwner").value = localStorage.getItem("felix_gh_owner") || "hamza12-12";
       document.getElementById("ghRepo").value = localStorage.getItem("felix_gh_repo") || "felix-store";
       document.getElementById("ghToken").value = localStorage.getItem("felix_gh_token") || "";
+      document.getElementById("cfgExchangeRate").value = storeData.exchangeRate || 12000;
+      document.getElementById("cfgPromoCode").value = storeData.promoCode || "";
+      document.getElementById("cfgPromoPercent").value = storeData.promoPercent || 0;
+      document.getElementById("cfgTgToken").value = storeData.tgToken || "";
+      document.getElementById("cfgTgChatId").value = storeData.tgChatId || "";
+      document.getElementById("cfgPaymentMethods").value = storeData.paymentMethods || "";
     }
 
     function saveSettings() {
@@ -884,6 +920,12 @@
 
       storeData.storeName = sName;
       storeData.whatsappNumber = wa;
+      storeData.exchangeRate = Number(document.getElementById("cfgExchangeRate").value) || 12000;
+      storeData.promoCode = document.getElementById("cfgPromoCode").value.trim().toUpperCase();
+      storeData.promoPercent = Number(document.getElementById("cfgPromoPercent").value) || 0;
+      storeData.tgToken = document.getElementById("cfgTgToken").value.trim();
+      storeData.tgChatId = document.getElementById("cfgTgChatId").value.trim();
+      storeData.paymentMethods = document.getElementById("cfgPaymentMethods").value.trim();
       saveLocalDraft();
 
       localStorage.setItem("felix_admin_pin", pin);
